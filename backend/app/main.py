@@ -26,7 +26,8 @@ from sklearn.cluster import DBSCAN
 from sklearn.preprocessing import StandardScaler
 
 BASE_DIR = Path(__file__).resolve().parents[1]
-DATA_DIR = BASE_DIR / "data"
+_default_data_dir = Path("/tmp/tracedesk-data") if os.environ.get("VERCEL") else BASE_DIR / "data"
+DATA_DIR = Path(os.environ.get("TRACEDISK_DATA_DIR", str(_default_data_dir)))
 UPLOAD_DIR = DATA_DIR / "uploads"
 DB_PATH = DATA_DIR / "tracedesk.sqlite3"
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
@@ -68,10 +69,19 @@ SAMPLE_DOCUMENTS = [
     ("doc-003", "Sample vendor form C.pdf", "PDF", "Duplicate", "Exact file digest matches Sample vendor form A.pdf.", "2026-12-22T09:05:00Z"),
 ]
 
+_cors_origins = [
+    origin.strip()
+    for origin in os.environ.get(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
 app = FastAPI(title="TraceDesk API", version="1.0.0", description="Fictional-data network and document review demo")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=_cors_origins,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
@@ -80,27 +90,30 @@ app.add_middleware(
 
 def db_connection() -> sqlite3.Connection:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS documents (
+            id TEXT PRIMARY KEY, filename TEXT NOT NULL, file_type TEXT NOT NULL,
+            status TEXT NOT NULL, notes TEXT NOT NULL, created_at TEXT NOT NULL,
+            sha256 TEXT, extracted_text TEXT NOT NULL DEFAULT ''
+        )"""
+    )
+    count = connection.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
+    if count == 0:
+        connection.executemany(
+            """INSERT INTO documents (id, filename, file_type, status, notes, created_at, sha256, extracted_text)
+               VALUES (?, ?, ?, ?, ?, ?, ?, '')""",
+            [(doc[0], doc[1], doc[2], doc[3], doc[4], doc[5], f"demo-{doc[0]}") for doc in SAMPLE_DOCUMENTS],
+        )
+        connection.commit()
     return connection
 
 
 def initialize_db() -> None:
-    with db_connection() as connection:
-        connection.execute(
-            """CREATE TABLE IF NOT EXISTS documents (
-                id TEXT PRIMARY KEY, filename TEXT NOT NULL, file_type TEXT NOT NULL,
-                status TEXT NOT NULL, notes TEXT NOT NULL, created_at TEXT NOT NULL,
-                sha256 TEXT, extracted_text TEXT NOT NULL DEFAULT ''
-            )"""
-        )
-        count = connection.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
-        if count == 0:
-            connection.executemany(
-                """INSERT INTO documents (id, filename, file_type, status, notes, created_at, sha256, extracted_text)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, '')""",
-                [(doc[0], doc[1], doc[2], doc[3], doc[4], doc[5], f"demo-{doc[0]}") for doc in SAMPLE_DOCUMENTS],
-            )
+    with db_connection():
+        pass
 
 
 @app.on_event("startup")
