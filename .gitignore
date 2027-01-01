@@ -1,0 +1,44 @@
+# Python virtual environments & bytecode
+.venv/
+backend/.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Node / frontend dependencies & build output
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+*.log
+npm-debug.log*
+
+# Local runtime data & databases
+backend/data/
+*.sqlite3
+*.sqlite
+*.db
+
+# Environment variables, credentials & sensitive files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.json
+secrets.yaml
+secrets.yml
+credentials.json
+*password*
+*secret*
+*apikey*
+*api_key*
+
+# Editor & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
